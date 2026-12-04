@@ -32,10 +32,19 @@ jobs:
           async def main():
               for name,t in jobs.items():
                   p=out/(name+'.mp3')
-                  if p.exists() and p.stat().st_size>0: continue
+                  meta=p.with_suffix('.json')
+                  if p.exists() and p.stat().st_size>0 and (not name.startswith('s') or meta.exists()): continue
                   for attempt in range(4):
                       try:
-                          await edge_tts.Communicate(t,'ms-MY-YasminNeural').save(str(p))
+                          if name.startswith('s'):
+                              marks=[]
+                              with p.open('wb') as f:
+                                  async for chunk in edge_tts.Communicate(t,'ms-MY-YasminNeural',boundary='WordBoundary').stream():
+                                      if chunk['type']=='audio': f.write(chunk['data'])
+                                      elif chunk['type']=='WordBoundary': marks.append({'time':chunk['offset']/10000000,'text':chunk['text']})
+                              meta.write_text(json.dumps(marks))
+                          else:
+                              await edge_tts.Communicate(t,'ms-MY-YasminNeural').save(str(p))
                           break
                       except Exception:
                           p.unlink(missing_ok=True)
